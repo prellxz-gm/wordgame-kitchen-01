@@ -2,9 +2,11 @@
 // clock, and renders deterministic showcase states for ?shot= screenshots.
 import {
   createKitchen, startShift, plateTile, unplateTile, unplateLast,
-  clearPlate, plateLetter, serveWord, tick, buildShotState,
+  clearPlate, plateLetter, serveWord, tick, buildShotState, swapPantry,
   firstServableWord, firstNonMatchingWord,
 } from './game.js';
+import { payParts, payRange, rareBonus } from './recipes.js';
+import { WORDS } from './words.js';
 import { render } from './render.js';
 
 const params = new URLSearchParams(location.search);
@@ -16,7 +18,7 @@ if (shot) document.body.classList.add('shot');
 render(state);
 
 // Test hook: the scripted playtest drives the game through this handle.
-window.__kitchen = { state, serveWord, firstServableWord, firstNonMatchingWord, startShift, tick };
+window.__kitchen = { state, serveWord, swapPantry, payParts, payRange, rareBonus, WORDS, render, createKitchen, firstServableWord, firstNonMatchingWord, startShift, tick };
 
 // --- input: click a tile to plate it, click a plated tile to return it ---
 document.getElementById('pantry').addEventListener('click', (e) => {
@@ -38,6 +40,10 @@ document.getElementById('clearBtn').addEventListener('click', () => {
   clearPlate(state);
   render(state);
 });
+document.getElementById('swapBtn').addEventListener('click', () => {
+  swapPantry(state);
+  render(state);
+});
 document.getElementById('startBtn').addEventListener('click', () => {
   startShift(state);
   render(state);
@@ -56,7 +62,11 @@ document.addEventListener('keydown', (e) => {
     startShift(state); render(state); return;
   }
   if (state.screen !== 'play') return;
-  if (/^[a-zA-Z]$/.test(e.key)) {
+  if (e.key === 'R') {
+    // Capital R (Shift+R) restarts the shift; lowercase r types the letter R.
+    startShift(state);
+    render(state);
+  } else if (/^[a-zA-Z]$/.test(e.key)) {
     plateLetter(state, e.key.toUpperCase());
     render(state);
   } else if (e.key === 'Backspace') {
@@ -64,9 +74,6 @@ document.addEventListener('keydown', (e) => {
     render(state);
   } else if (e.key === 'Enter') {
     serveWord(state);
-    render(state);
-  } else if (e.key === 'r' || e.key === 'R') {
-    startShift(state);
     render(state);
   }
 });

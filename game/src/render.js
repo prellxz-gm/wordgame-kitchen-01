@@ -1,6 +1,7 @@
 // render.js — draws the kitchen state into the DOM: order rail, pantry,
 // plate, HUD, feedback, and the start / end overlays. No game logic here.
-import { rankFor, plateWord } from './game.js';
+import { rankFor, plateWord, SWAP_COST } from './game.js';
+import { payRange, speedTip } from './recipes.js';
 
 let lastTipKey = 0;
 
@@ -40,14 +41,18 @@ export function render(state) {
   rail.innerHTML = '';
   for (const order of state.orders) {
     const frac = order.patience / order.maxPatience;
+    const range = payRange(order.recipe);
+    const angry = order.angryUntil && order.angryUntil > state.elapsed;
+    const tipNow = speedTip(frac, state.onFire);
     const card = document.createElement('div');
-    card.className = 'ticket' + (state.shakeOrderId === order.id ? ' shake' : '');
+    card.className = 'ticket' + (state.shakeOrderId === order.id ? ' shake' : '') + (angry ? ' angry' : '');
     card.innerHTML =
       `<div class="num">TICKET #${order.id}</div>` +
+      (angry ? '<div class="angryBadge" title="Angry customer — patience draining fast!">!</div>' : '') +
       `<div class="recipe">${order.recipe.text}</div>` +
-      `<div class="pay">Pays ${10 + 5 * 5}–${10 + 5 * 7} coins + speed tip</div>` +
+      `<div class="pay">Pays ${range.min}–${range.max} coins + speed tip</div>` +
       `<div class="pbar"><div class="pfill" style="width:${Math.round(frac * 100)}%;background:${patienceColor(frac)}"></div></div>` +
-      `<div class="ptext">${Math.ceil(order.patience)}s left — serve fast for a bigger tip!</div>`;
+      `<div class="ptext">${Math.ceil(order.patience)}s left · Tip now +${tipNow}${angry ? ' · 😠 ANGRY — draining 1.5x!' : ''}</div>`;
     rail.appendChild(card);
   }
   if (state.orders.length === 0) {
@@ -84,6 +89,16 @@ export function render(state) {
     span.dataset.where = 'pantry';
     pantry.appendChild(span);
   }
+
+  // Swap button: costs 5 coins, free once per shift when broke.
+  const swapBtn = el('swapBtn');
+  const freeSwap = state.coins < SWAP_COST && !state.freeSwapUsed;
+  const canSwap = state.screen === 'play' && (freeSwap || state.coins >= SWAP_COST);
+  swapBtn.disabled = !canSwap;
+  swapBtn.textContent = freeSwap
+    ? `SWAP ${3} LETTERS (FREE!)`
+    : `SWAP ${3} LETTERS (−${SWAP_COST})`;
+  el('pantryNote').textContent = state.restockNote || '';
 
   // Feedback + tip banner (animate only when a new tip lands).
   const fb = el('feedback');

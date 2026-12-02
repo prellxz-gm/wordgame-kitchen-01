@@ -2,7 +2,7 @@
 // serving, combo, difficulty ramp, and the end-of-shift result.
 // Pure logic: no DOM here, render.js draws this state.
 import { WORD_SET, WORDS } from './words.js';
-import { pickRecipe, recipeCookable, findCookableWord, makeRecipe } from './recipes.js';
+import { pickRecipe, recipeCookable, findCookableWord, makeRecipe, payParts, payRange, payBreakdownText, speedTip } from './recipes.js';
 
 export const SHIFT_SECONDS = 180;
 export const PANTRY_SIZE = 12;
@@ -10,6 +10,10 @@ export const MAX_ORDERS = 3;
 export const MIN_PATIENCE = 25;
 export const WRONG_SERVE_PENALTY = 8;
 export const EXPIRE_PENALTY = 10;
+export const SWAP_COST = 5;
+export const SWAP_COUNT = 3;
+export const ANGER_SECONDS = 5;
+export const ANGER_DRAIN = 1.5;
 
 // Weighted letter bag, roughly English frequency (Scrabble-like).
 const LETTER_BAG = 'AAAAAAAAABBCCDDDDEEEEEEEEEEEEFFGGHHIIIIIIIIIJKLLLLMMNNNNNNOOOOOOOOPPQRRRRRRSSSSTTTTTTUUUUVVWWXYYZ';
@@ -62,6 +66,9 @@ export function createKitchen(seed) {
     tip: { text: '', key: 0 },
     restockNote: '',
     shakeOrderId: 0,
+    angryOrderId: 0,
+    freeSwapUsed: false,
+    swaps: 0,
   };
 }
 
@@ -148,6 +155,7 @@ export function startShift(state) {
   state.timeLeft = SHIFT_SECONDS; state.elapsed = 0; state.sinceOrder = 0;
   state.feedback = { text: '', kind: '' }; state.tip = { text: '', key: 0 };
   state.restockNote = '';
+  state.angryOrderId = 0; state.freeSwapUsed = false; state.swaps = 0;
   state.pantry = newPantry(state.rnd, PANTRY_SIZE);
   spawnOrder(state); spawnOrder(state);
   ensureCookable(state);
@@ -196,40 +204,74 @@ export function serveWord(state) {
     const why = first ? first.recipe.explain(word) : 'No open order';
     return rejectServe(state, `No ticket wants “${word}”. ${why || ''}`);
   }
-  const base = 10 + 5 * word.length;
-  const tip = Math.round(15 * (order.patience / order.maxPatience));
-  const mult = state.onFire ? 2 : 1;
-  const pay = base + tip * mult;
+  // Word-quality pay: the dish scales with the WORD (length + rare letters),
+  // not just the ticket. ON FIRE doubles the speed tip only. The serve is
+  // floored at the ticket's displayed minimum, so the promise can never lie.
+  const wasOnFire = state.onFire;
+  const parts = payParts(order.recipe, word, order.patience / order.maxPatience, wasOnFire);
+  const floor = payRange(order.recipe).min;
+  const pay = Math.max(parts.total, floor);
+  const breakdown = payBreakdownText(word, { ...parts, total: pay });
   state.coins += pay;
   state.served++;
   state.combo++;
   if (state.combo >= 3) state.onFire = true;
   if (!state.bestDish || pay > state.bestDish.pay) state.bestDish = { word, pay };
-  state.tip = { text: `+${pay} coins${mult > 1 ? '  ON FIRE x2!' : ''}`, key: state.tip.key + 1 };
-  state.feedback = { text: `Served “${word}” — delicious!`, kind: 'good' };
+  state.tip = { text: `+${pay} coins${wasOnFire ? '  ON FIRE x2!' : ''}`, key: state.tip.key + 1 };
+  state.feedback = { text: `Served ${breakdown} — delicious!`, kind: 'good' };
   // Used letters leave the kitchen for good; the plate clears.
   const used = new Set(state.plate);
   state.pantry = state.pantry.filter((t) => !used.has(t.id));
   state.plate = [];
   refillPantry(state);
+  state.restockNote = 'Pantry refilled with fresh letters!';
   state.orders = state.orders.filter((o) => o.id !== order.id);
   spawnOrder(state);
   ensureCookable(state);
-  return { ok: true, word, pay, orderId: order.id };
+  return { ok: true, word, pay, parts, orderId: order.id };
 }
 
 function rejectServe(state, message) {
   // Wrong dish costs patience, never letters: the plate returns to the pantry.
+  // The customer is visibly ANGRY: the ticket flashes red and its patience
+  // drains 1.5x for 5 seconds — the start-screen rule made literally true.
   state.plate = [];
   state.combo = 0; state.onFire = false;
   if (state.orders.length > 0) {
     const order = state.orders[0];
     order.patience = Math.max(1, order.patience - WRONG_SERVE_PENALTY);
+    order.angryUntil = state.elapsed + ANGER_SECONDS;
     state.shakeOrderId = order.id;
+    state.angryOrderId = order.id;
   }
   state.feedback = { text: message + ' Try again!', kind: 'bad' };
   ensureCookable(state);
   return { ok: false, reason: 'rejected' };
+}
+
+// SWAP 3 LETTERS: replace 3 random unplated pantry tiles with fresh ones.
+// Costs 5 coins; one free swap per shift when the player has fewer than 5
+// coins, so the player is never stuck. Returns { ok, free, cost }.
+export function swapPantry(state) {
+  if (state.screen !== 'play') return { ok: false, reason: 'not playing' };
+  const free = state.coins < SWAP_COST && !state.freeSwapUsed;
+  if (!free && state.coins < SWAP_COST) return { ok: false, reason: 'not enough coins' };
+  const loose = state.pantry.filter((t) => !state.plate.includes(t.id));
+  const count = Math.min(SWAP_COUNT, loose.length);
+  for (let i = 0; i < count; i++) {
+    const pick = loose.splice(Math.floor(state.rnd() * loose.length), 1)[0];
+    const idx = state.pantry.findIndex((t) => t.id === pick.id);
+    state.pantry[idx] = { id: nextTileId++, letter: drawLetter(state.rnd) };
+  }
+  const cost = free ? 0 : SWAP_COST;
+  if (free) state.freeSwapUsed = true;
+  else state.coins -= SWAP_COST;
+  state.swaps++;
+  state.restockNote = free
+    ? 'Free swap used — 3 fresh letters!'
+    : `Swapped 3 letters (−${SWAP_COST} coins) — pantry refilled!`;
+  ensureCookable(state);
+  return { ok: true, free, cost, swapped: count };
 }
 
 // Advance the clock by dt seconds. Returns 'ended' when the shift finishes.
@@ -238,7 +280,11 @@ export function tick(state, dt) {
   state.elapsed += dt;
   state.timeLeft = Math.max(0, SHIFT_SECONDS - state.elapsed);
   state.sinceOrder += dt;
-  for (const order of state.orders) order.patience = Math.max(0, order.patience - dt);
+  for (const order of state.orders) {
+    // An angry customer drains patience 1.5x for 5 seconds after a wrong dish.
+    const drain = order.angryUntil && order.angryUntil > state.elapsed ? ANGER_DRAIN : 1;
+    order.patience = Math.max(0, order.patience - dt * drain);
+  }
   const expired = state.orders.filter((o) => o.patience <= 0);
   for (const order of expired) {
     state.orders = state.orders.filter((o) => o.id !== order.id);
@@ -272,16 +318,23 @@ export function buildShotState(shot, seed) {
     state.coins = 86; state.combo = 3; state.onFire = true; state.served = 4;
     state.timeLeft = 97; state.elapsed = 83;
     state.bestDish = { word: 'BAKING', pay: 48 };
+    // Staged composite: the plate shows BAKING ready to serve on the
+    // ends-ING ticket while the feedback/banner show the serve result.
+    // Every number checks out under the pay formula: dish 30 is the
+    // ends-ING base (also the ticket's displayed minimum), length 5 (6
+    // letters), rare 2 (K), tip 11 = round(15 * 26/36) at serve time,
+    // before the 3rd combo lit ON FIRE — so the ticket's live "Tip now"
+    // reads +22 (11 x2 ON FIRE) from the same 26/36 patience.
     state.orders = [
       { id: 101, recipe: makeRecipeLenVowels(), patience: 31, maxPatience: 36 },
-      { id: 102, recipe: makeRecipeEndsIng(), patience: 18, maxPatience: 36 },
+      { id: 102, recipe: makeRecipeEndsIng(), patience: 26, maxPatience: 36 },
       { id: 103, recipe: makeRecipeStartsB(), patience: 24, maxPatience: 36 },
     ];
     const letters = ['B', 'A', 'K', 'I', 'N', 'G', 'E', 'R', 'S', 'T', 'O', 'L'];
     state.pantry = letters.map((letter, i) => ({ id: 1000 + i, letter }));
     state.plate = [1000, 1001, 1002, 1003, 1004, 1005]; // B A K I N G
-    state.tip = { text: '+32 coins', key: 1 };
-    state.feedback = { text: 'Served “BAKING” — delicious!', kind: 'good' };
+    state.tip = { text: '+48 coins', key: 1 };
+    state.feedback = { text: 'Served BAKING +48: dish 30 + length 5 + rare 2 + tip 11 — delicious!', kind: 'good' };
     return state;
   }
   // end
