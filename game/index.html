@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Word Kitchen — Cook words to order</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #fff3e0; color: #3a2415; font-family: Georgia, 'Times New Roman', serif; min-height: 100vh; }
+  #app { max-width: 1024px; margin: 0 auto; padding: 10px 16px 20px; }
+  header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  h1 { font-size: 34px; color: #e4572e; letter-spacing: 2px; }
+  h1 small { display: block; font-size: 13px; color: #7b4b2a; letter-spacing: 1px; }
+  #timerWrap { flex: 1; min-width: 180px; }
+  #clock { font-size: 26px; font-weight: bold; }
+  #timerBar { height: 12px; background: #e8d5b5; border-radius: 6px; overflow: hidden; margin-top: 2px; }
+  #timerFill { height: 100%; background: #2e933c; width: 100%; }
+  #coins { font-size: 40px; font-weight: bold; color: #b8860b; }
+  #coins small { font-size: 14px; color: #7b4b2a; display: block; text-align: right; }
+  #combo { font-size: 22px; font-weight: bold; color: #e4572e; min-height: 28px; }
+  #combo.on { animation: flicker 0.6s infinite alternate; }
+  @keyframes flicker { from { opacity: 1; } to { opacity: 0.55; } }
+  section { margin-top: 12px; }
+  .label { font-size: 13px; letter-spacing: 2px; color: #7b4b2a; text-transform: uppercase; margin-bottom: 6px; }
+  #orders { display: flex; gap: 12px; }
+  .ticket { flex: 1; background: #fffdf6; border: 2px dashed #c9a06a; border-radius: 8px; padding: 10px 12px; min-height: 92px; position: relative; box-shadow: 2px 2px 0 #e8d5b5; }
+  .ticket.shake { animation: shake 0.4s; }
+  @keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+  .ticket .recipe { font-size: 19px; font-weight: bold; }
+  .ticket .pay { font-size: 13px; color: #2e933c; margin-top: 2px; }
+  .ticket .pbar { height: 10px; background: #eee; border-radius: 5px; margin-top: 8px; overflow: hidden; }
+  .ticket .pfill { height: 100%; background: #2e933c; }
+  .ticket .ptext { font-size: 12px; color: #7b4b2a; margin-top: 3px; }
+  .ticket .num { position: absolute; top: 6px; right: 10px; font-size: 12px; color: #c9a06a; }
+  #plateRow { display: flex; align-items: center; gap: 10px; }
+  #plate { flex: 1; min-height: 64px; background: #fffdf6; border: 3px solid #7b4b2a; border-radius: 12px; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px; }
+  #plate .empty { color: #c9a06a; font-style: italic; font-size: 17px; }
+  .tile { width: 46px; height: 46px; display: inline-flex; align-items: center; justify-content: center; font-size: 26px; font-weight: bold; background: linear-gradient(#f7d9a0, #eab676); border: 2px solid #7b4b2a; border-radius: 6px; cursor: pointer; user-select: none; box-shadow: 0 3px 0 #7b4b2a; }
+  .tile:hover { transform: translateY(-2px); background: linear-gradient(#ffe6b0, #f2c184); }
+  .tile:active { transform: translateY(1px); box-shadow: none; }
+  #plate .tile { background: linear-gradient(#ffd27a, #f0a832); }
+  button { font-family: inherit; cursor: pointer; }
+  #serveBtn { background: #2e933c; color: #fff; border: none; border-radius: 10px; font-size: 20px; font-weight: bold; padding: 14px 22px; box-shadow: 0 3px 0 #1d5c26; }
+  #serveBtn:hover { background: #37a745; }
+  #clearBtn { background: #fffdf6; border: 2px solid #7b4b2a; border-radius: 10px; font-size: 16px; padding: 12px 14px; }
+  #pantry { display: flex; gap: 8px; flex-wrap: wrap; background: #f3e2c2; border-radius: 12px; padding: 12px; }
+  #feedback { min-height: 30px; font-size: 19px; font-weight: bold; text-align: center; margin-top: 10px; }
+  #feedback.good { color: #2e933c; }
+  #feedback.bad { color: #e4572e; }
+  #tipBanner { text-align: center; font-size: 30px; font-weight: bold; color: #b8860b; min-height: 38px; }
+  #tipBanner.pop { animation: rise 1.2s ease-out; }
+  body.shot #tipBanner.pop { animation: none; opacity: 1; }
+  @keyframes rise { 0% { opacity: 0; transform: translateY(10px); } 20% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; } }
+  .overlay { position: fixed; inset: 0; background: rgba(58, 36, 21, 0.82); display: flex; align-items: center; justify-content: center; z-index: 10; }
+  .card { background: #fffdf6; border-radius: 16px; padding: 28px 34px; max-width: 560px; width: 92%; text-align: center; box-shadow: 0 8px 30px rgba(0,0,0,0.4); }
+  .card h2 { font-size: 44px; color: #e4572e; letter-spacing: 3px; }
+  .card .tag { font-size: 19px; font-style: italic; color: #7b4b2a; margin: 4px 0 14px; }
+  .card ol { text-align: left; font-size: 18px; line-height: 1.5; margin: 0 auto 14px; max-width: 460px; }
+  .card .controls { font-size: 16px; background: #f3e2c2; border-radius: 8px; padding: 10px; margin-bottom: 16px; }
+  .bigbtn { background: #e4572e; color: #fff; border: none; border-radius: 12px; font-size: 24px; font-weight: bold; padding: 14px 34px; box-shadow: 0 4px 0 #9c2f12; }
+  .bigbtn:hover { background: #f06a41; }
+  #endCoins { font-size: 52px; font-weight: bold; color: #b8860b; }
+  #endRank { font-size: 30px; font-weight: bold; color: #2e933c; margin: 6px 0; }
+  .endstat { font-size: 19px; margin: 4px 0; }
+  .hidden { display: none !important; }
+  #hint { text-align: center; font-size: 13px; color: #7b4b2a; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>WORD KITCHEN<small>cook words to order</small></h1>
+    <div id="timerWrap">
+      <div id="clock">3:00</div>
+      <div id="timerBar"><div id="timerFill"></div></div>
+    </div>
+    <div id="combo"></div>
+    <div id="coins"><small>COINS</small><span id="coinNum">0</span></div>
+  </header>
+
+  <section>
+    <div class="label">Order rail — serve what the ticket asks</div>
+    <div id="orders"></div>
+  </section>
+
+  <section>
+    <div class="label">Your plate — click pantry letters, ENTER serves</div>
+    <div id="plateRow">
+      <div id="plate"></div>
+      <button id="serveBtn" type="button">SERVE 🍽</button>
+      <button id="clearBtn" type="button">Clear</button>
+    </div>
+  </section>
+
+  <section>
+    <div class="label">Pantry — 12 letters</div>
+    <div id="pantry"></div>
+  </section>
+
+  <div id="tipBanner"></div>
+  <div id="feedback"></div>
+  <div id="hint">Click pantry letters to plate &middot; ENTER serves &middot; BACKSPACE removes &middot; R restarts</div>
+</div>
+
+<div id="startScreen" class="overlay">
+  <div class="card">
+    <h2>WORD KITCHEN</h2>
+    <div class="tag">Cook words to order.</div>
+    <ol>
+      <li>Customers order word-dishes &mdash; a recipe like &ldquo;5 letters, 2 vowels&rdquo;.</li>
+      <li>Build the word from your pantry letters.</li>
+      <li>Serve fast for bigger tips. Wrong dish? The customer waits, angrier.</li>
+      <li>3-minute shift. Most coins wins.</li>
+    </ol>
+    <div class="controls">Click pantry letters to plate &middot; ENTER serves &middot; BACKSPACE removes &middot; R restarts</div>
+    <button id="startBtn" class="bigbtn" type="button">START SHIFT</button>
+  </div>
+</div>
+
+<div id="endScreen" class="overlay hidden">
+  <div class="card">
+    <h2>SHIFT OVER!</h2>
+    <div id="endCoins">0 coins</div>
+    <div id="endRank"></div>
+    <div class="endstat" id="endServed"></div>
+    <div class="endstat" id="endBest"></div>
+    <div class="endstat" id="endMissed"></div>
+    <button id="againBtn" class="bigbtn" type="button">PLAY AGAIN</button>
+  </div>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
