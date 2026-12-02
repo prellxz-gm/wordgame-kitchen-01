@@ -248,8 +248,10 @@ function rejectServe(state, message) {
     state.shakeOrderId = order.id;
     state.angryOrderId = order.id;
   }
-  state.feedback = { text: message + ' Try again!', kind: 'bad' };
   ensureCookable(state);
+  // Feedback last — same reorder as serveWord: a restock must not
+  // overwrite the rejection the player just earned.
+  state.feedback = { text: message + ' Try again!', kind: 'bad' };
   return { ok: false, reason: 'rejected' };
 }
 
@@ -294,7 +296,6 @@ export function tick(state, dt) {
     state.orders = state.orders.filter((o) => o.id !== order.id);
     state.coins = Math.max(0, state.coins - EXPIRE_PENALTY);
     state.combo = 0; state.onFire = false; state.missed++;
-    state.feedback = { text: `A customer walked out — −${EXPIRE_PENALTY} coins.`, kind: 'bad' };
     spawnOrder(state);
   }
   if (state.orders.length < MAX_ORDERS && state.sinceOrder >= orderInterval(state)) {
@@ -302,6 +303,11 @@ export function tick(state, dt) {
   }
   // Orders that arrive or replace expired ones must stay cookable too.
   ensureCookable(state);
+  // Feedback last — same reorder as serveWord: a restock must not
+  // overwrite the walk-out the player just saw.
+  if (expired.length > 0) {
+    state.feedback = { text: `A customer walked out — −${EXPIRE_PENALTY} coins.`, kind: 'bad' };
+  }
   if (state.timeLeft <= 0) {
     state.screen = 'end';
     state.plate = [];
