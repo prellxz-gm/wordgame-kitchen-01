@@ -27,7 +27,7 @@ function check(name, ok, detail) {
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const port = server.address().port;
-  const base = `http://127.0.0.1:${port}/index.html`;
+  const base = `http://127.0.0.1:${port}/index.html?test=1`;
 
   const browser = await chromium.launch({ executablePath: SHELL });
   const page = await browser.newPage({ viewport: { width: 1024, height: 640 } });
@@ -36,6 +36,12 @@ function check(name, ok, detail) {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   page.on('request', (r) => requests.push(r.url()));
+
+  // 0. window.__kitchen is exposed only with ?test=1.
+  const plainPage = await browser.newPage();
+  await plainPage.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'networkidle' });
+  check('test hook hidden without ?test=1', await plainPage.evaluate(() => typeof window.__kitchen === 'undefined'));
+  await plainPage.close();
 
   // 1. Load + start screen.
   await page.goto(base, { waitUntil: 'networkidle' });
@@ -245,6 +251,23 @@ function check(name, ok, detail) {
   });
   check('swap disabled when broke after free swap used', swapBroke.disabled && swapBroke.res.ok === false, JSON.stringify(swapBroke));
 
+  // 3d. SWAP is disabled unless >= 3 loose (unplated) pantry tiles exist.
+  const swapGate = await page.evaluate(() => {
+    const k = window.__kitchen;
+    k.state.coins = 20; // affordable either way — only the loose count gates it
+    k.state.plate = k.state.pantry.slice(0, 11).map((t) => t.id); // 11 plated, 1 loose
+    k.render(k.state);
+    const disabled11 = document.getElementById('swapBtn').disabled;
+    k.state.plate = k.state.pantry.slice(0, 9).map((t) => t.id); // 9 plated, 3 loose
+    k.render(k.state);
+    const disabled9 = document.getElementById('swapBtn').disabled;
+    k.state.plate = [];
+    k.render(k.state);
+    return { disabled11, disabled9 };
+  });
+  check('swap disabled with 11 plated (1 loose tile)', swapGate.disabled11 === true, JSON.stringify(swapGate));
+  check('swap enabled with 9 plated (3 loose tiles)', swapGate.disabled9 === false, JSON.stringify(swapGate));
+
   // 4. Real word that matches no recipe: rejected with a reason, letters return.
   const nomatch = await page.evaluate(() => {
     const k = window.__kitchen;
@@ -326,6 +349,40 @@ function check(name, ok, detail) {
     return { screen: k.state.screen, coins: k.state.coins, served: k.state.served, orders: k.state.orders.length, pantry: k.state.pantry.length, timeLeft: Math.round(k.state.timeLeft) };
   });
   check('Play Again resets shift', reset.screen === 'play' && reset.coins === 0 && reset.served === 0 && reset.timeLeft >= 179, JSON.stringify(reset));
+
+  // 7b. Staged ?shot= states show consistent numbers: BAKING +59, tip 22,
+  // best dish +59 on both the play and end shots — and a live serve of BAKING
+  // from the equivalent state (26/36 patience, ON FIRE) pays exactly 59.
+  const shotPage = await browser.newPage({ viewport: { width: 1024, height: 640 } });
+  await shotPage.goto(base + '&shot=play&seed=1', { waitUntil: 'networkidle' });
+  await shotPage.waitForTimeout(300);
+  const staged = await shotPage.evaluate(() => {
+    const k = window.__kitchen;
+    return {
+      feedback: document.getElementById('feedback').textContent,
+      tip: document.getElementById('tipBanner').textContent,
+      coins: k.state.coins,
+      bestDish: k.state.bestDish,
+      tipNow: [...document.querySelectorAll('.ticket .ptext')].map((e) => e.textContent),
+    };
+  });
+  check('staged play shot feedback shows BAKING +59 with tip 22', staged.feedback.includes('BAKING +59') && staged.feedback.includes('tip 22'), staged.feedback);
+  check('staged play shot tip banner shows +59 coins', staged.tip.includes('+59'), staged.tip);
+  check('staged play shot ends-ING ticket shows Tip now +22', staged.tipNow.some((t) => t.includes('Tip now +22')), JSON.stringify(staged.tipNow));
+  check('staged play shot best dish is BAKING +59', staged.bestDish && staged.bestDish.word === 'BAKING' && staged.bestDish.pay === 59, JSON.stringify(staged.bestDish));
+  const liveBaking = await shotPage.evaluate(() => {
+    const k = window.__kitchen;
+    const before = k.state.coins;
+    const res = k.serveWord(k.state);
+    k.render(k.state);
+    return { ok: res.ok, word: res.word, pay: res.pay, before, after: k.state.coins, parts: res.parts };
+  });
+  check('live serve of BAKING at 26/36 patience, ON FIRE pays exactly 59', liveBaking.ok && liveBaking.pay === 59 && liveBaking.after === liveBaking.before + 59, JSON.stringify(liveBaking));
+  await shotPage.goto(base + '&shot=end&seed=1', { waitUntil: 'networkidle' });
+  await shotPage.waitForTimeout(300);
+  const endBest = await shotPage.locator('#endBest').textContent();
+  check('staged end shot best dish is BAKING +59', endBest.includes('BAKING') && endBest.includes('+59'), endBest);
+  await shotPage.close();
 
   // 8. No console errors; no external requests.
   check('zero console errors', errors.length === 0, errors.slice(0, 3).join(' | '));

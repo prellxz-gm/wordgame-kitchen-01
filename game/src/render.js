@@ -1,6 +1,6 @@
 // render.js — draws the kitchen state into the DOM: order rail, pantry,
 // plate, HUD, feedback, and the start / end overlays. No game logic here.
-import { rankFor, plateWord, SWAP_COST } from './game.js';
+import { rankFor, plateWord, SWAP_COST, SWAP_COUNT } from './game.js';
 import { payRange, speedTip } from './recipes.js';
 
 let lastTipKey = 0;
@@ -90,10 +90,12 @@ export function render(state) {
     pantry.appendChild(span);
   }
 
-  // Swap button: costs 5 coins, free once per shift when broke.
+  // Swap button: costs 5 coins, free once per shift when broke. SWAP replaces
+  // 3 loose (unplated) pantry tiles, so it needs at least 3 of them to run.
   const swapBtn = el('swapBtn');
   const freeSwap = state.coins < SWAP_COST && !state.freeSwapUsed;
-  const canSwap = state.screen === 'play' && (freeSwap || state.coins >= SWAP_COST);
+  const loose = state.pantry.filter((t) => !state.plate.includes(t.id)).length;
+  const canSwap = state.screen === 'play' && loose >= SWAP_COUNT && (freeSwap || state.coins >= SWAP_COST);
   swapBtn.disabled = !canSwap;
   swapBtn.textContent = freeSwap
     ? `SWAP ${3} LETTERS (FREE!)`

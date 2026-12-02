@@ -210,6 +210,7 @@ export function serveWord(state) {
   const wasOnFire = state.onFire;
   const parts = payParts(order.recipe, word, order.patience / order.maxPatience, wasOnFire);
   const floor = payRange(order.recipe).min;
+  // Defensive assertion only: the total is ≥ dish by construction, so this floor never changes a real pay.
   const pay = Math.max(parts.total, floor);
   const breakdown = payBreakdownText(word, { ...parts, total: pay });
   state.coins += pay;
@@ -218,7 +219,6 @@ export function serveWord(state) {
   if (state.combo >= 3) state.onFire = true;
   if (!state.bestDish || pay > state.bestDish.pay) state.bestDish = { word, pay };
   state.tip = { text: `+${pay} coins${wasOnFire ? '  ON FIRE x2!' : ''}`, key: state.tip.key + 1 };
-  state.feedback = { text: `Served ${breakdown} — delicious!`, kind: 'good' };
   // Used letters leave the kitchen for good; the plate clears.
   const used = new Set(state.plate);
   state.pantry = state.pantry.filter((t) => !used.has(t.id));
@@ -228,6 +228,10 @@ export function serveWord(state) {
   state.orders = state.orders.filter((o) => o.id !== order.id);
   spawnOrder(state);
   ensureCookable(state);
+  // The serve breakdown is the feedback the player just earned, so say it
+  // last — even when ensureCookable had to restock the pantry (its note
+  // still shows in the pantry line below the tiles).
+  state.feedback = { text: `Served ${breakdown} — delicious!`, kind: 'good' };
   return { ok: true, word, pay, parts, orderId: order.id };
 }
 
@@ -317,14 +321,14 @@ export function buildShotState(shot, seed) {
     state.screen = 'play';
     state.coins = 86; state.combo = 3; state.onFire = true; state.served = 4;
     state.timeLeft = 97; state.elapsed = 83;
-    state.bestDish = { word: 'BAKING', pay: 48 };
+    state.bestDish = { word: 'BAKING', pay: 59 };
     // Staged composite: the plate shows BAKING ready to serve on the
     // ends-ING ticket while the feedback/banner show the serve result.
     // Every number checks out under the pay formula: dish 30 is the
-    // ends-ING base (also the ticket's displayed minimum), length 5 (6
-    // letters), rare 2 (K), tip 11 = round(15 * 26/36) at serve time,
-    // before the 3rd combo lit ON FIRE — so the ticket's live "Tip now"
-    // reads +22 (11 x2 ON FIRE) from the same 26/36 patience.
+    // ends-ING base (also the ticket's displayed minimum) + length 5 (6
+    // letters) + rare 2 (K) + tip 22, where tip 22 = round(15*26/36) = 11
+    // x2 ON FIRE; total 59. The ticket's live "Tip now +22" agrees, from
+    // the same 26/36 patience.
     state.orders = [
       { id: 101, recipe: makeRecipeLenVowels(), patience: 31, maxPatience: 36 },
       { id: 102, recipe: makeRecipeEndsIng(), patience: 26, maxPatience: 36 },
@@ -333,14 +337,14 @@ export function buildShotState(shot, seed) {
     const letters = ['B', 'A', 'K', 'I', 'N', 'G', 'E', 'R', 'S', 'T', 'O', 'L'];
     state.pantry = letters.map((letter, i) => ({ id: 1000 + i, letter }));
     state.plate = [1000, 1001, 1002, 1003, 1004, 1005]; // B A K I N G
-    state.tip = { text: '+48 coins', key: 1 };
-    state.feedback = { text: 'Served BAKING +48: dish 30 + length 5 + rare 2 + tip 11 — delicious!', kind: 'good' };
+    state.tip = { text: '+59 coins', key: 1 };
+    state.feedback = { text: 'Served BAKING +59: dish 30 + length 5 + rare 2 + tip 22 — delicious!', kind: 'good' };
     return state;
   }
   // end
   state.screen = 'end';
   state.coins = 214; state.served = 7; state.missed = 1;
-  state.bestDish = { word: 'BAKING', pay: 48 };
+  state.bestDish = { word: 'BAKING', pay: 59 };
   state.timeLeft = 0; state.elapsed = SHIFT_SECONDS;
   return state;
 }

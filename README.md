@@ -11,15 +11,14 @@ Word Kitchen — Cook words to order. A fast, cozy cooking game where customers 
 - Customers order word-dishes — a recipe like "5 letters, 2 vowels".
 - Build the word from your pantry letters (12 tiles, click to plate).
 - Serve fast for bigger tips. Wrong dish? The customer waits, angrier — the order loses patience, but your letters return to the pantry.
-- A served order pays 10 + 5 per letter, plus a speed tip of up to +15. Three serves in a row without a miss sets ON FIRE: tips x2.
+- A served order pays dish + length bonus + rare-letter bonus + a speed tip of up to +15 (x2 when ON FIRE). The dish is set by the recipe; longer words and rare letters (Q, Z, J, X, K, V, W, Y) pay more. Three serves in a row without a miss sets ON FIRE: tips x2.
 - An expired order costs 10 coins. The pantry always restocks so at least one open order stays cookable — you can never get stuck.
 - 3-minute shift. Most coins wins. Ranks: 0–99 Line Cook, 100–199 Sous Chef, 200–349 Head Chef, 350+ Word Chef Legend.
 
 ## Controls
 
-- Click pantry letters to plate · click a plated letter to return it
+- Type letters or click pantry letters to plate · click a plated letter to return it
 - ENTER serves · BACKSPACE removes a letter · R restarts
-- Or type letters on the keyboard to plate them straight from the pantry
 
 ## Run it
 

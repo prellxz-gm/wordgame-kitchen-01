@@ -32,7 +32,7 @@ function handIn() {
     const src = join(REPO_ROOT, folder);
     const dest = join(OUTPUT_DIR, folder);
     mkdirSync(dest, { recursive: true });
-    cpSync(src, dest, { recursive: true });
+    cpSync(src, dest, { recursive: true, dereference: true });
   }
   const dossier = buildDossier(OUTPUT_DIR, DOSSIER_CAPS);
   const dossierPath = join(OUTPUT_DIR, 'dossier.json');

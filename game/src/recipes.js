@@ -84,9 +84,9 @@ export function makeRecipe(kind, params) {
 //   rare   = Q/Z/J/X +4 each, K/V/W/Y +2 each
 //   tip    = round(15 * remaining patience fraction), doubled when ON FIRE
 // The ticket's displayed "Pays X–Y" range is computed from this same formula:
-//   min = dish (a 3-letter word, no bonuses, tip 0)
-//   max = dish + max length bonus + max rare bonus over dictionary words
-//         satisfying the recipe (tip is extra, hence "+ speed tip" on the line).
+//   min/max = the lowest/highest total of payParts(recipe, word, 0, false)
+//   over every dictionary word satisfying the recipe (tip 0 in the scan;
+//   the live speed tip is extra, hence "+ speed tip" on the line).
 // Every serve is floored at the displayed minimum, so a ticket can never pay
 // less than it promises.
 
@@ -135,21 +135,23 @@ export function payBreakdownText(word, parts) {
 
 const rangeCache = new Map();
 
-// { min, max } pay range for a recipe, computed from the real formula.
+// { min, max } pay range for a recipe: the true min/max totals, found by
+// scanning payParts(recipe, word, 0, false) over every dictionary word
+// satisfying the recipe (tip 0 in the scan — the live tip is extra).
 export function payRange(recipe) {
   const key = recipe.text;
   if (rangeCache.has(key)) return rangeCache.get(key);
-  const base = recipeBase(recipe);
-  let maxLen = 0;
-  let maxRare = 0;
+  let min = Infinity;
+  let max = -Infinity;
   for (const w of WORDS) {
     const word = w.toUpperCase();
     if (!recipe.test(word)) continue;
-    if (word.length > maxLen) maxLen = word.length;
-    const r = rareBonus(word);
-    if (r > maxRare) maxRare = r;
+    const total = payParts(recipe, word, 0, false).total;
+    if (total < min) min = total;
+    if (total > max) max = total;
   }
-  const range = { min: base, max: base + lengthBonus('X'.repeat(maxLen)) + maxRare };
+  if (max < 0) { min = recipeBase(recipe); max = min; } // no satisfying word
+  const range = { min, max };
   rangeCache.set(key, range);
   return range;
 }

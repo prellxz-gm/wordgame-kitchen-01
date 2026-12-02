@@ -18,7 +18,10 @@ if (shot) document.body.classList.add('shot');
 render(state);
 
 // Test hook: the scripted playtest drives the game through this handle.
-window.__kitchen = { state, serveWord, swapPantry, payParts, payRange, rareBonus, WORDS, render, createKitchen, firstServableWord, firstNonMatchingWord, startShift, tick };
+// Exposed only when ?test=1 is in the URL, so players never see it.
+if (params.has('test')) {
+  window.__kitchen = { state, serveWord, swapPantry, payParts, payRange, rareBonus, WORDS, render, createKitchen, firstServableWord, firstNonMatchingWord, startShift, tick };
+}
 
 // --- input: click a tile to plate it, click a plated tile to return it ---
 document.getElementById('pantry').addEventListener('click', (e) => {
